@@ -330,7 +330,13 @@ export function Composer({
         text: t('composer.voiceBlocked'),
         settings: 'permissions',
       });
-    else setVoiceNotice({ title: 'composer.voiceCannotRecordTitle', text: t('composer.voiceCannotRecord') });
+    else
+      setVoiceNotice({
+        title: 'composer.voiceCannotRecordTitle',
+        text: Recorder.lastError
+          ? `${t('composer.voiceCannotRecord')} (${Recorder.lastError})`
+          : t('composer.voiceCannotRecord'),
+      });
   };
 
   const openPermissionPage = async (): Promise<void> => {

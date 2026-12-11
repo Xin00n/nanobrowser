@@ -93,11 +93,27 @@ export async function toWav(clip: Blob): Promise<Uint8Array> {
 /** Why a recording could not start: the microphone is not allowed, or there is none. */
 export type RecordError = 'not-allowed' | 'no-microphone' | 'error';
 
+function createMediaRecorder(stream: MediaStream): MediaRecorder {
+  try {
+    return new MediaRecorder(stream);
+  } catch (firstError) {
+    if (typeof MediaRecorder.isTypeSupported === 'function') {
+      for (const mimeType of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']) {
+        if (MediaRecorder.isTypeSupported(mimeType)) {
+          return new MediaRecorder(stream, { mimeType });
+        }
+      }
+    }
+    throw firstError;
+  }
+}
+
 /**
  * One recording from the microphone, until stop(). `onEnd` is called when it ends by itself: at the time limit, or when
  * Chrome stops it (the microphone was unplugged, for example), so the panel can stop and send what it has.
  */
 export class Recorder {
+  static lastError: string | null = null;
   #stream: MediaStream;
   #recorder: MediaRecorder;
   #chunks: Blob[] = [];
@@ -108,7 +124,7 @@ export class Recorder {
 
   private constructor(stream: MediaStream, onEnd: () => void) {
     this.#stream = stream;
-    this.#recorder = new MediaRecorder(stream);
+    this.#recorder = createMediaRecorder(stream);
     this.#recorder.ondataavailable = event => {
       if (event.data.size) this.#chunks.push(event.data);
     };
@@ -125,20 +141,29 @@ export class Recorder {
 
   /** Starts recording, or says why it cannot. */
   static async start(onEnd: () => void): Promise<Recorder | RecordError> {
+    Recorder.lastError = null;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      Recorder.lastError = 'Microphone capture (getUserMedia) is unavailable in this context';
+      return 'error';
+    }
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
-      const name = (error as Error).name;
+      const err = error as Error;
+      const name = err?.name || 'Error';
       if (name === 'NotAllowedError' || name === 'SecurityError') return 'not-allowed';
       if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no-microphone';
+      Recorder.lastError = err?.message ? `${name}: ${err.message}` : name;
       return 'error';
     }
     try {
       return new Recorder(stream, onEnd);
-    } catch {
+    } catch (error) {
       // MediaRecorder could not start: the microphone is released.
       stream.getTracks().forEach(track => track.stop());
+      const err = error as Error;
+      Recorder.lastError = err?.message ? `${err.name || 'MediaRecorder'}: ${err.message}` : String(error);
       return 'error';
     }
   }
