@@ -56,13 +56,41 @@ defineCheck({
     report.noModelImage = await chrome.tabs.captureVisibleTab(view.windowId, { format: 'png' });
     await chrome.tabs.remove(view.id!);
 
-    // Settings: without a key nothing can be chosen; with one, the OpenAI provider's voice model is offered.
+    // Settings: the offline Whisper Tiny model is always offered; with a key, the OpenAI provider's voice model is too.
     const settings = await chrome.tabs.create({ url: chrome.runtime.getURL('/options.html#providers'), active: true });
     await waitForLoad(settings.id!);
     await sleep(1200);
     let page = (await options('read')).body ?? '';
     report.voiceCard = /Voice input/.test(page) && /Voice model/.test(page) && /Detect automatically/.test(page);
-    report.needsKeyHint = /Add an OpenAI or Google Gemini provider/.test(page);
+    report.offlineOffered = page.includes('Offline · Whisper Tiny (WASM)');
+    report.offlineChosen = (
+      await options('select', { label: 'Voice model', value: 'local\u0000onnx-community/whisper-tiny' })
+    ).ok;
+    await sleep(300);
+
+    // Offline Whisper Tiny: record from Chrome's fake microphone and verify WASM transcription completes without error.
+    view = await openPanelTab();
+    await panel(view.id!, 'click', { label: 'Voice input' });
+    let offlineRec = await panel(view.id!, 'read');
+    for (let i = 0; i < 50 && !(offlineRec.buttons ?? []).includes('Stop recording'); i++) {
+      await sleep(100);
+      offlineRec = await panel(view.id!, 'read');
+    }
+    report.offlineRecording = (offlineRec.buttons ?? []).includes('Stop recording');
+    await sleep(1000);
+    await panel(view.id!, 'click', { label: 'Stop recording' });
+    let offlineDone = await panel(view.id!, 'read');
+    for (let i = 0; i < 300 && !(offlineDone.buttons ?? []).includes('Voice input'); i++) {
+      await sleep(200);
+      offlineDone = await panel(view.id!, 'read');
+    }
+    report.offlineFinished = (offlineDone.buttons ?? []).includes('Voice input');
+    report.offlineNoError = !/Recording didn't start|Voice input failed/.test(offlineDone.body);
+    if (!report.offlineNoError || !report.offlineFinished) {
+      report.offlineBody = offlineDone.body.slice(-400);
+    }
+    await chrome.tabs.remove(view.id!);
+
     await chrome.storage.local.set({ 'nb.keys': { [VOICE_PROVIDER.id]: 'sk-fixture' } });
     await sleep(600);
     page = (await options('read')).body ?? '';
