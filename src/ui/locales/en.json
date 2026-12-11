@@ -326,6 +326,7 @@
   "voice.title": "Voice input",
   "voice.description": "Press the mic and talk. Your words show up as text. The audio goes only to the voice model's provider.",
   "voice.model": "Voice model",
+  "voice.offlineModel": "Offline · Whisper Tiny (WASM)",
   "voice.modelHint": "Turns your recording into text.",
   "voice.modelNeedsKey": "Add an OpenAI or Google Gemini provider with its API key below, then choose its voice model here.",
   "voice.languageHint": "The language you speak. Choosing it can make the text more accurate.",

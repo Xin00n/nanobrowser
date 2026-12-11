@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downmix, encodeWav, Recorder, voiceLanguage, voiceSetup } from '../voice';
+import {
+  downmix,
+  encodeWav,
+  OFFLINE_VOICE_MODEL,
+  OFFLINE_VOICE_PROVIDER_ID,
+  Recorder,
+  voiceLanguage,
+  voiceSetup,
+} from '../voice';
+import { decodeWavPcm16, whisperLanguage } from '../voice-offline';
 import type { ProviderConfig } from '@src/store/settings';
 
 const providers: ProviderConfig[] = [
@@ -44,6 +53,29 @@ describe('voice input', () => {
     expect(view.getUint32(24, true)).toBe(16000);
     expect(view.getUint32(40, true)).toBe(8);
     expect([0, 1, 2, 3].map(i => view.getInt16(44 + i * 2, true))).toEqual([0, 32767, -32768, 32767]);
+  });
+
+  it('uses the offline Whisper model without needing an API key', () => {
+    expect(
+      voiceSetup({ voiceModel: { providerId: OFFLINE_VOICE_PROVIDER_ID, model: OFFLINE_VOICE_MODEL } }, [], {}),
+    ).toEqual({
+      kind: 'local',
+      modelName: OFFLINE_VOICE_MODEL,
+    });
+  });
+
+  it('decodes 16-bit mono WAV back to normalized samples and maps Whisper language codes', () => {
+    const wav = encodeWav(new Float32Array([0, 0.5, -1]), 16000);
+    const decoded = decodeWavPcm16(wav);
+    expect(decoded.length).toBe(3);
+    expect(decoded[0]).toBe(0);
+    expect(decoded[1]).toBeCloseTo(0.5, 3);
+    expect(decoded[2]).toBe(-1);
+    expect(decodeWavPcm16(new Uint8Array(44)).length).toBe(0);
+
+    expect(whisperLanguage(undefined)).toBeUndefined();
+    expect(whisperLanguage('en-US')).toBe('en');
+    expect(whisperLanguage('zh-TW')).toBe('zh');
   });
 
   it('averages channels into one', () => {

@@ -1,5 +1,6 @@
-import { mkdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { copyFile, mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 import { defineConfig } from 'wxt';
 import react from '@vitejs/plugin-react-swc';
 import tailwindcss from 'tailwindcss';
@@ -29,6 +30,9 @@ export default defineConfig({
     ...permissionLists(productPermissions ? 'product' : 'autorun'),
     action: { default_icon: 'icon-32.png', default_title: '__MSG_actionTitle__' },
     icons: { 128: 'icon-128.png' },
+    content_security_policy: {
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
+    },
     commands: {
       'open-panel': { suggested_key: { default: 'Alt+Shift+N' }, description: '__MSG_commandOpenPanel__' },
       'open-test-panel': { description: 'Open the browser control test panel (developers)' },
@@ -50,6 +54,19 @@ export default defineConfig({
       if (manifest.background) (manifest.background as { type?: string }).type = 'module';
       // No panel by default: the worker enables it per tab with a path.
       delete (manifest as { side_panel?: unknown }).side_panel;
+    },
+    'build:done': async wxt => {
+      const rootReq = createRequire(import.meta.url);
+      const tfEntry = rootReq.resolve('@huggingface/transformers');
+      const tfDist = dirname(tfEntry);
+      const ortDist = dirname(createRequire(tfEntry).resolve('onnxruntime-web'));
+      const ortOut = join(wxt.config.outDir, 'ort');
+      await mkdir(ortOut, { recursive: true });
+      await copyFile(join(tfDist, 'ort-wasm-simd-threaded.jsep.mjs'), join(ortOut, 'ort-wasm-simd-threaded.jsep.mjs'));
+      await copyFile(
+        join(ortDist, 'ort-wasm-simd-threaded.jsep.wasm'),
+        join(ortOut, 'ort-wasm-simd-threaded.jsep.wasm'),
+      );
     },
   },
   vite: env => ({

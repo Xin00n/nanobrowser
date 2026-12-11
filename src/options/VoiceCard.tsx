@@ -8,6 +8,7 @@ import { Select } from '@src/ui/components';
 import { SettingsCard, SettingsRow } from './SettingsCard';
 import { useStorage } from '@src/ui/hooks';
 import { t } from '@src/ui/i18n';
+import { OFFLINE_VOICE_MODEL, OFFLINE_VOICE_PROVIDER_ID } from '@src/ui/voice';
 
 const LANGUAGES = ['en-US', 'en-GB', 'zh-CN', 'zh-TW', 'ja-JP', 'ko-KR', 'fr-FR', 'de-DE', 'es-ES', 'it-IT', 'pt-BR'];
 
@@ -19,11 +20,17 @@ export function VoiceCard() {
   const providers = useStorage(providersStorage, EMPTY_PROVIDERS);
   const keys = useStorage(keysStorage, EMPTY_KEYS);
 
-  const choices = providers
-    .filter(p => keys[p.id]?.trim())
-    .flatMap(p =>
-      voiceModelsFor(p.kind).map(m => ({ value: `${p.id}\u0000${m.id}`, label: `${p.name} · ${m.label}` })),
-    );
+  const choices = [
+    {
+      value: `${OFFLINE_VOICE_PROVIDER_ID}\u0000${OFFLINE_VOICE_MODEL}`,
+      label: t('voice.offlineModel'),
+    },
+    ...providers
+      .filter(p => keys[p.id]?.trim())
+      .flatMap(p =>
+        voiceModelsFor(p.kind).map(m => ({ value: `${p.id}\u0000${m.id}`, label: `${p.name} · ${m.label}` })),
+      ),
+  ];
   const chosen = settings.voiceModel ? `${settings.voiceModel.providerId}\u0000${settings.voiceModel.model}` : '';
   const current = choices.some(c => c.value === chosen) ? chosen : '';
 

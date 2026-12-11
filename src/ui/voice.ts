@@ -1,27 +1,46 @@
 // Voice input: the panel records with MediaRecorder, the clip becomes 16 kHz mono WAV, and the voice model the user
 // chose in Settings → Providers turns it into text. Nothing is recorded until the user presses the microphone, and no
 // audio is kept.
-import { voiceModelsFor } from '@src/llm/transcribe';
-import type { TranscriptionSpec } from '@src/llm/transcribe';
+import { transcribeAudio, voiceModelsFor } from '@src/llm/transcribe';
+import type { TranscribeOptions, TranscriptionSpec } from '@src/llm/transcribe';
 import { findProvider } from '@src/store/settings';
 import type { ProviderConfig, Settings } from '@src/store/settings';
+import { OFFLINE_VOICE_MODEL, OFFLINE_VOICE_PROVIDER_ID, transcribeOffline } from './voice-offline';
+
+export { OFFLINE_VOICE_MODEL, OFFLINE_VOICE_PROVIDER_ID } from './voice-offline';
 
 /** A recording stops by itself after two minutes, and is then transcribed. */
 export const MAX_RECORDING_MS = 120_000;
 /** Speech models work at 16 kHz; a two-minute clip is then under 4 MB. */
 export const SAMPLE_RATE = 16_000;
 
+export type VoiceSetup = TranscriptionSpec | { kind: 'local'; modelName: string };
+
 /** The voice model chosen in Settings, with its provider's key; null when none is chosen or it can no longer be used. */
 export function voiceSetup(
   settings: Pick<Settings, 'voiceModel'>,
   providers: ProviderConfig[],
   keys: Record<string, string>,
-): TranscriptionSpec | null {
+): VoiceSetup | null {
   const ref = settings.voiceModel;
-  const provider = ref ? findProvider(providers, ref.providerId) : null;
+  if (!ref) return null;
+  if (ref.providerId === OFFLINE_VOICE_PROVIDER_ID && ref.model === OFFLINE_VOICE_MODEL) {
+    return { kind: 'local', modelName: ref.model };
+  }
+  const provider = findProvider(providers, ref.providerId);
   const apiKey = provider ? keys[provider.id]?.trim() : '';
-  if (!ref || !provider || !apiKey || !voiceModelsFor(provider.kind).some(m => m.id === ref.model)) return null;
+  if (!provider || !apiKey || !voiceModelsFor(provider.kind).some(m => m.id === ref.model)) return null;
   return { kind: provider.kind, modelName: ref.model, apiKey, baseUrl: provider.baseUrl };
+}
+
+/** Dispatches a WAV recording to either the local offline Whisper model or the chosen cloud provider. */
+export function runVoiceTranscription(
+  setup: VoiceSetup,
+  audio: Uint8Array,
+  options: Omit<TranscribeOptions, 'fetch'> = {},
+): Promise<string> {
+  if (setup.kind === 'local') return transcribeOffline(audio, options);
+  return transcribeAudio(setup, audio, options);
 }
 
 /** The language hint sent with a recording: none for 'auto', so the model detects it. */

@@ -13,8 +13,7 @@ import { PanelClient, panelTabId } from './client';
 import { Composer, pickModel, sameModel } from './Composer';
 import type { LauncherItem, ModelChoice, PendingFile } from './Composer';
 import { attachmentKind, MAX_FILE, MAX_FILES } from '@src/store/attachments';
-import { voiceLanguage, voiceSetup } from '@src/ui/voice';
-import { transcribeAudio } from '@src/llm/transcribe';
+import { runVoiceTranscription, voiceLanguage, voiceSetup } from '@src/ui/voice';
 import { newId, putBlob } from '@src/store/conversations';
 import { INITIAL, isActive, reduce } from './state';
 import { Transcript } from './Transcript';
@@ -78,7 +77,7 @@ export function App() {
   const transcribe = voice
     ? (audio: Uint8Array) => {
         client?.send({ type: 'voice-used' });
-        return transcribeAudio(voice, audio, { language: voiceLanguage(settings.dictationLanguage) });
+        return runVoiceTranscription(voice, audio, { language: voiceLanguage(settings.dictationLanguage) });
       }
     : null;
   const [client, setClient] = useState<PanelClient | null>(null);

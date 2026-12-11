@@ -5,6 +5,7 @@ export const LICENCES: Array<{ name: string; licence: string; url: string }> = [
   { name: '@ai-sdk/anthropic', licence: 'Apache-2.0', url: 'https://github.com/vercel/ai' },
   { name: '@ai-sdk/google', licence: 'Apache-2.0', url: 'https://github.com/vercel/ai' },
   { name: '@ai-sdk/openai', licence: 'Apache-2.0', url: 'https://github.com/vercel/ai' },
+  { name: '@huggingface/transformers', licence: 'Apache-2.0', url: 'https://github.com/huggingface/transformers.js' },
   { name: '@radix-ui/react-dialog', licence: 'MIT', url: 'https://github.com/radix-ui/primitives' },
   { name: 'ai', licence: 'Apache-2.0', url: 'https://github.com/vercel/ai' },
   { name: 'aws4fetch', licence: 'MIT', url: 'https://github.com/mhart/aws4fetch' },
