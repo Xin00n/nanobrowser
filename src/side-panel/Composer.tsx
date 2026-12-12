@@ -486,7 +486,6 @@ export function Composer({
           }
           aria-label={t('composer.placeholder')}
           placeholder={t('composer.placeholder')}
-          disabled={noModel}
           className="max-h-[min(50vh,400px)] min-h-24 w-full resize-none bg-transparent px-3.5 pb-1 pt-3 text-[15px] placeholder:text-nb-muted focus:outline-none disabled:cursor-not-allowed"
           onChange={e => {
             setText(e.target.value);
@@ -638,7 +637,6 @@ export function Composer({
                       ? 'composer.voiceTranscribing'
                       : 'composer.voice',
                 )}
-                disabled={noModel}
                 className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors disabled:opacity-40 disabled:hover:bg-transparent ${voice === 'recording' ? 'animate-pulse bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-300' : 'text-nb-muted hover:bg-nb-surface hover:text-nb-fg'}`}
                 onClick={pressMic}>
                 {voice === 'transcribing' ? (
