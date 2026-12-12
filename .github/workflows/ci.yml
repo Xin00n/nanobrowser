@@ -38,7 +38,7 @@ jobs:
       - run: pnpm type-check
       - run: pnpm test
       - run: pnpm install-chrome
-      - run: pnpm autorun voice
+      - run: pnpm autorun voice --timeout 120 --verbose
       - run: pnpm zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

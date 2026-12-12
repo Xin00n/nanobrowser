@@ -83,6 +83,7 @@ const chromeArgs = [
   // A display with more than one device pixel per CSS pixel (a Retina display is 2).
   ...(option('--scale') ? [`--force-device-scale-factor=${option('--scale')}`] : []),
   ...(flag('--headful') ? [] : ['--headless=new']),
+  ...(process.env.CI ? ['--no-sandbox'] : []),
   // Headless Chrome announces itself in its user agent, and some real sites then serve a block page.
   ...(flag('--real-ua')
     ? [
