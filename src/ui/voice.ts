@@ -82,12 +82,40 @@ export function downmix(channels: Float32Array[]): Float32Array {
   return mono;
 }
 
-/** A recorded clip (WebM with Opus, as Chrome records it) as 16 kHz mono WAV: decoding at that rate resamples it. */
+/** A recorded clip (WebM with Opus, as Chrome records it, or WAV from PCM fallback) as 16 kHz mono WAV. */
 export async function toWav(clip: Blob): Promise<Uint8Array> {
+  if (clip.type === 'audio/wav') return new Uint8Array(await clip.arrayBuffer());
   const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
   const decoded = await context.decodeAudioData(await clip.arrayBuffer());
   const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
   return encodeWav(downmix(channels), SAMPLE_RATE);
+}
+
+function downsample(samples: Float32Array, fromRate: number, toRate: number): Float32Array {
+  if (fromRate === toRate || !samples.length) return samples;
+  const ratio = fromRate / toRate;
+  const length = Math.max(1, Math.floor(samples.length / ratio));
+  const out = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const a = samples[idx] ?? 0;
+    const b = samples[Math.min(idx + 1, samples.length - 1)] ?? a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+function mergeSamples(chunks: Float32Array[]): Float32Array {
+  const total = chunks.reduce((sum, c) => sum + c.length, 0);
+  const out = new Float32Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
 }
 
 /** Why a recording could not start: the microphone is not allowed, or there is none. */
@@ -115,27 +143,56 @@ function createMediaRecorder(stream: MediaStream): MediaRecorder {
 export class Recorder {
   static lastError: string | null = null;
   #stream: MediaStream;
-  #recorder: MediaRecorder;
+  #recorder: MediaRecorder | null = null;
   #chunks: Blob[] = [];
+  #pcm: {
+    ctx: AudioContext;
+    source: MediaStreamAudioSourceNode;
+    proc: ScriptProcessorNode;
+    chunks: Float32Array[];
+  } | null = null;
   #stopped: Promise<Blob>;
+  #resolveStopped!: (clip: Blob) => void;
   #timer: ReturnType<typeof setTimeout>;
   /** stop() or cancel() was called. */
   #ending = false;
 
   private constructor(stream: MediaStream, onEnd: () => void) {
     this.#stream = stream;
-    this.#recorder = createMediaRecorder(stream);
-    this.#recorder.ondataavailable = event => {
-      if (event.data.size) this.#chunks.push(event.data);
-    };
     this.#stopped = new Promise(resolve => {
-      this.#recorder.onstop = () => {
+      this.#resolveStopped = resolve;
+    });
+    try {
+      const rec = createMediaRecorder(stream);
+      rec.ondataavailable = event => {
+        if (event.data.size) this.#chunks.push(event.data);
+      };
+      rec.onstop = () => {
         this.#release();
-        resolve(new Blob(this.#chunks, { type: this.#recorder.mimeType }));
+        this.#resolveStopped(new Blob(this.#chunks, { type: rec.mimeType }));
         if (!this.#ending) onEnd();
       };
-    });
-    this.#recorder.start();
+      rec.start();
+      this.#recorder = rec;
+    } catch {
+      // Fallback for browsers where MediaRecorder throws NotSupportedError (e.g. mobile / custom WebViews).
+      const AudioCtx =
+        typeof AudioContext !== 'undefined'
+          ? AudioContext
+          : (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) throw new Error('Neither MediaRecorder nor AudioContext is available');
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') void ctx.resume();
+      const source = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const chunks: Float32Array[] = [];
+      proc.onaudioprocess = event => {
+        chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+      };
+      source.connect(proc);
+      proc.connect(ctx.destination);
+      this.#pcm = { ctx, source, proc, chunks };
+    }
     this.#timer = setTimeout(onEnd, MAX_RECORDING_MS);
   }
 
@@ -154,16 +211,16 @@ export class Recorder {
       const name = err?.name || 'Error';
       if (name === 'NotAllowedError' || name === 'SecurityError') return 'not-allowed';
       if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no-microphone';
-      Recorder.lastError = err?.message ? `${name}: ${err.message}` : name;
+      Recorder.lastError = `getUserMedia: ${err?.message ? `${name}: ${err.message}` : name}`;
       return 'error';
     }
     try {
       return new Recorder(stream, onEnd);
     } catch (error) {
-      // MediaRecorder could not start: the microphone is released.
+      // Recorder could not start: the microphone is released.
       stream.getTracks().forEach(track => track.stop());
       const err = error as Error;
-      Recorder.lastError = err?.message ? `${err.name || 'MediaRecorder'}: ${err.message}` : String(error);
+      Recorder.lastError = err?.message ? `${err.name || 'Recorder'}: ${err.message}` : String(error);
       return 'error';
     }
   }
@@ -171,7 +228,14 @@ export class Recorder {
   /** Stops and returns the clip. */
   stop(): Promise<Blob> {
     this.#ending = true;
-    if (this.#recorder.state !== 'inactive') this.#recorder.stop();
+    if (this.#recorder) {
+      if (this.#recorder.state !== 'inactive') this.#recorder.stop();
+    } else if (this.#pcm) {
+      const { ctx, chunks } = this.#pcm;
+      const wav = encodeWav(downsample(mergeSamples(chunks), ctx.sampleRate, SAMPLE_RATE), SAMPLE_RATE);
+      this.#release();
+      this.#resolveStopped(new Blob([wav.buffer as ArrayBuffer], { type: 'audio/wav' }));
+    }
     return this.#stopped;
   }
 
@@ -179,12 +243,23 @@ export class Recorder {
   cancel(): void {
     this.#ending = true;
     this.#chunks = [];
-    if (this.#recorder.state !== 'inactive') this.#recorder.stop();
-    else this.#release();
+    if (this.#recorder) {
+      if (this.#recorder.state !== 'inactive') this.#recorder.stop();
+      else this.#release();
+    } else {
+      if (this.#pcm) this.#pcm.chunks = [];
+      this.#release();
+    }
   }
 
   #release(): void {
     clearTimeout(this.#timer);
+    if (this.#pcm) {
+      this.#pcm.proc.disconnect();
+      this.#pcm.source.disconnect();
+      void this.#pcm.ctx.close();
+      this.#pcm = null;
+    }
     this.#stream.getTracks().forEach(track => track.stop());
   }
 }
