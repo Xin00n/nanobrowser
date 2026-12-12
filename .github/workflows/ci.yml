@@ -39,6 +39,30 @@ jobs:
       - run: pnpm test
       - run: pnpm install-chrome
       - run: pnpm autorun voice --timeout 120 --verbose
+      - name: Test Indonesian STT with Whisper Tiny and Base
+        run: |
+          curl -sL -A "Mozilla/5.0" "https://translate.google.com/translate_tts?ie=UTF-8&tl=id&client=tw-ob&q=Halo%20selamat%20pagi%2C%20tolong%20bukakan%20halaman%20berita%20hari%20ini" -o /tmp/indo.mp3
+          ffmpeg -y -i /tmp/indo.mp3 -ar 16000 -ac 1 -f wav /tmp/indo.wav
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { pipeline } from "@huggingface/transformers";
+            const buf = readFileSync("/tmp/indo.wav");
+            const headerBytes = 44;
+            const sampleCount = Math.floor((buf.byteLength - headerBytes) / 2);
+            const view = new DataView(buf.buffer, buf.byteOffset + headerBytes, sampleCount * 2);
+            const samples = new Float32Array(sampleCount);
+            for (let i = 0; i < sampleCount; i++) samples[i] = view.getInt16(i * 2, true) / 0x8000;
+            for (const model of ["onnx-community/whisper-tiny", "onnx-community/whisper-base"]) {
+              const t0 = Date.now();
+              const asr = await pipeline("automatic-speech-recognition", model, { dtype: "q8" });
+              const loadMs = Date.now() - t0;
+              const t1 = Date.now();
+              const res = await asr(samples, { language: "id" });
+              const inferMs = Date.now() - t1;
+              console.log({ model, loadMs, inferMs, text: res.text });
+              if (!/selamat\s*pagi/i.test(res.text)) throw new Error(`Unexpected transcript for ${model}: ${res.text}`);
+            }
+          '
       - run: pnpm zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
