@@ -72,6 +72,17 @@ export async function transcribeOffline(
   options.abortSignal?.throwIfAborted();
   const samples = decodeWavPcm16(audio);
   if (!samples.length) return '';
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const abs = Math.abs(samples[i]);
+    if (abs > peak) peak = abs;
+  }
+  // Whisper hallucinates phrases like "Thank you" / "Bye" on pure silence.
+  if (peak < 0.002) return '';
+  if (peak < 0.5) {
+    const gain = Math.min(10, 0.7 / peak);
+    for (let i = 0; i < samples.length; i++) samples[i] *= gain;
+  }
   const recognize = await getRecognizer(options.modelName || OFFLINE_VOICE_MODEL);
   options.abortSignal?.throwIfAborted();
   const lang = whisperLanguage(options.language);

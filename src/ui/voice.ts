@@ -88,7 +88,7 @@ export async function toWav(clip: Blob): Promise<Uint8Array> {
   const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
   const decoded = await context.decodeAudioData(await clip.arrayBuffer());
   const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
-  return encodeWav(downmix(channels), SAMPLE_RATE);
+  return encodeWav(downsample(downmix(channels), decoded.sampleRate || SAMPLE_RATE, SAMPLE_RATE), SAMPLE_RATE);
 }
 
 function downsample(samples: Float32Array, fromRate: number, toRate: number): Float32Array {
