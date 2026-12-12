@@ -41,6 +41,7 @@ jobs:
       - run: pnpm autorun voice --timeout 120 --verbose
       - name: Test Indonesian STT with Whisper Tiny and Base
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           curl -sL -A "Mozilla/5.0" "https://translate.google.com/translate_tts?ie=UTF-8&tl=id&client=tw-ob&q=Halo%20selamat%20pagi%2C%20tolong%20bukakan%20halaman%20berita%20hari%20ini" -o /tmp/indo.mp3
           ffmpeg -y -i /tmp/indo.mp3 -ar 16000 -ac 1 -f wav /tmp/indo.wav
           node --input-type=module -e '
