@@ -49,7 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   uiLanguage: 'auto',
   responseLanguage: 'auto',
-  voiceModel: { providerId: 'local', model: 'onnx-community/whisper-tiny' },
+  voiceModel: { providerId: 'local', model: 'onnx-community/whisper-base' },
   dictationLanguage: 'auto',
   autoNoticeShown: false,
   agentTabsOnEnd: 'ask',
