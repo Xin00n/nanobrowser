@@ -172,4 +172,20 @@ describe('Recorder', () => {
     expect(track.stop).toHaveBeenCalled();
     expect(close).toHaveBeenCalled();
   });
+
+  it('returns not-supported when getUserMedia is unavailable or throws NotSupportedError', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(await Recorder.start(vi.fn())).toBe('not-supported');
+
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia: async () => {
+          const err = new Error('Not supported');
+          err.name = 'NotSupportedError';
+          throw err;
+        },
+      },
+    });
+    expect(await Recorder.start(vi.fn())).toBe('not-supported');
+  });
 });

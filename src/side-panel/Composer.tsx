@@ -246,8 +246,17 @@ export function Composer({
   };
   const recorder = useRef<Recorder | null>(null);
   const alive = useRef(true);
+  function fromBase64(b64: string): Uint8Array {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
   /** The microphone page while it is open, with what to do when it closes. */
-  const permissionPage = useRef<{ onClosed?: (tabId: number) => void } | null>(null);
+  const permissionPage = useRef<{ onClosed?: (tabId: number) => void; onMessage?: (msg: unknown) => void } | null>(
+    null,
+  );
   const needsModel = () =>
     setVoiceNotice({
       title: 'composer.voiceNeedsModelTitle',
@@ -271,6 +280,8 @@ export function Composer({
       recorder.current = null;
       const onClosed = permissionPage.current?.onClosed;
       if (onClosed) chrome.tabs.onRemoved.removeListener(onClosed);
+      const onMessage = permissionPage.current?.onMessage;
+      if (onMessage) chrome.runtime.onMessage.removeListener(onMessage);
     };
   }, []);
 
@@ -321,6 +332,7 @@ export function Composer({
       return;
     }
     setPhase('idle');
+    if (result === 'not-supported') return openTabRecorder();
     if (result === 'not-allowed' && !retried) return openPermissionPage();
     if (result === 'no-microphone')
       setVoiceNotice({ title: 'composer.voiceNoMicTitle', text: t('composer.voiceNoMic') });
@@ -337,6 +349,67 @@ export function Composer({
           ? `${t('composer.voiceCannotRecord')} (${Recorder.lastError})`
           : t('composer.voiceCannotRecord'),
       });
+  };
+
+  const openTabRecorder = async (): Promise<void> => {
+    if (permissionPage.current) return;
+    const waiting: { onClosed?: (tabId: number) => void; onMessage?: (msg: unknown) => void } = {};
+    permissionPage.current = waiting;
+    setPhase('recording');
+    const cleanup = () => {
+      if (waiting.onClosed) chrome.tabs.onRemoved.removeListener(waiting.onClosed);
+      if (waiting.onMessage) chrome.runtime.onMessage.removeListener(waiting.onMessage);
+      permissionPage.current = null;
+    };
+    try {
+      const page = await chrome.tabs.create({ url: chrome.runtime.getURL('/permission.html?record=1'), active: true });
+      if (!alive.current) return cleanup();
+      waiting.onMessage = msg => {
+        const data = msg as { type?: string; audio?: string; error?: string } | null;
+        if (data?.type !== 'nb-voice-clip' && data?.type !== 'nb-voice-error') return;
+        cleanup();
+        if (data.type === 'nb-voice-error') {
+          setPhase('idle');
+          setVoiceNotice({
+            title: 'composer.voiceCannotRecordTitle',
+            text: data.error ? `${t('composer.voiceCannotRecord')} (${data.error})` : t('composer.voiceCannotRecord'),
+          });
+          return;
+        }
+        if (data.audio) {
+          setPhase('transcribing');
+          void (async () => {
+            try {
+              const send = latest.current.transcribe;
+              if (!send) return needsModel();
+              const said = await send(fromBase64(data.audio!));
+              if (said) setText(before => (before.trim() ? `${before.replace(/\s+$/, '')} ${said}` : said));
+              else setVoiceNotice({ title: 'composer.voiceNothingTitle', text: t('composer.voiceNothing') });
+            } catch (error) {
+              setVoiceNotice({
+                title: 'composer.voiceErrorTitle',
+                text: t('composer.voiceError', { error: (error as Error).message || String(error) }),
+              });
+            } finally {
+              if (alive.current) {
+                setPhase('idle');
+                input.current?.focus();
+              }
+            }
+          })();
+        }
+      };
+      waiting.onClosed = tabId => {
+        if (tabId !== page.id) return;
+        cleanup();
+        if (alive.current && phase.current === 'recording') setPhase('idle');
+      };
+      chrome.runtime.onMessage.addListener(waiting.onMessage);
+      chrome.tabs.onRemoved.addListener(waiting.onClosed);
+    } catch {
+      cleanup();
+      setPhase('idle');
+    }
   };
 
   const openPermissionPage = async (): Promise<void> => {

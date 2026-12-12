@@ -118,8 +118,8 @@ function mergeSamples(chunks: Float32Array[]): Float32Array {
   return out;
 }
 
-/** Why a recording could not start: the microphone is not allowed, or there is none. */
-export type RecordError = 'not-allowed' | 'no-microphone' | 'error';
+/** Why a recording could not start: the microphone is not allowed, missing, or unsupported in this context. */
+export type RecordError = 'not-allowed' | 'no-microphone' | 'not-supported' | 'error';
 
 function createMediaRecorder(stream: MediaStream): MediaRecorder {
   try {
@@ -201,7 +201,7 @@ export class Recorder {
     Recorder.lastError = null;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       Recorder.lastError = 'Microphone capture (getUserMedia) is unavailable in this context';
-      return 'error';
+      return 'not-supported';
     }
     let stream: MediaStream;
     try {
@@ -211,6 +211,10 @@ export class Recorder {
       const name = err?.name || 'Error';
       if (name === 'NotAllowedError' || name === 'SecurityError') return 'not-allowed';
       if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no-microphone';
+      if (name === 'NotSupportedError') {
+        Recorder.lastError = `getUserMedia: ${err?.message ? `${name}: ${err.message}` : name}`;
+        return 'not-supported';
+      }
       Recorder.lastError = `getUserMedia: ${err?.message ? `${name}: ${err.message}` : name}`;
       return 'error';
     }
