@@ -5,13 +5,7 @@ import { transcribeAudio, voiceModelsFor } from '@src/llm/transcribe';
 import type { TranscribeOptions, TranscriptionSpec } from '@src/llm/transcribe';
 import { findProvider } from '@src/store/settings';
 import type { ProviderConfig, Settings } from '@src/store/settings';
-import {
-  isOfflineVoiceModel,
-  OFFLINE_VOICE_MODEL,
-  OFFLINE_VOICE_MODELS,
-  OFFLINE_VOICE_PROVIDER_ID,
-  transcribeOffline,
-} from './voice-offline';
+import { isOfflineVoiceModel, OFFLINE_VOICE_PROVIDER_ID, transcribeOffline } from './voice-offline';
 
 export { OFFLINE_VOICE_MODEL, OFFLINE_VOICE_MODELS, OFFLINE_VOICE_PROVIDER_ID } from './voice-offline';
 
