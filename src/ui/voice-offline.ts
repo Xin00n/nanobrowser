@@ -35,15 +35,6 @@ export function whisperLanguage(language?: string): string | undefined {
   return code || undefined;
 }
 
-async function hasWebGpu(): Promise<boolean> {
-  try {
-    const gpu = (navigator as unknown as { gpu?: { requestAdapter?: () => Promise<unknown> } }).gpu;
-    return !!(await gpu?.requestAdapter?.());
-  } catch {
-    return false;
-  }
-}
-
 async function getRecognizer(modelName: string): Promise<Recognizer> {
   const existing = recognizers.get(modelName);
   if (existing) return existing;
@@ -59,17 +50,6 @@ async function getRecognizer(modelName: string): Promise<Recognizer> {
       };
       // Extension pages lack COOP/COEP headers for SharedArrayBuffer; single-threaded WASM avoids worker failures.
       env.backends.onnx.wasm.numThreads = 1;
-    }
-    if (await hasWebGpu()) {
-      try {
-        const gpuAsr = await pipeline('automatic-speech-recognition', modelName, {
-          dtype: 'q8',
-          device: 'webgpu',
-        });
-        return gpuAsr as unknown as Recognizer;
-      } catch {
-        // Fall back to WASM when WebGPU shaders/adapters fail on this device.
-      }
     }
     const asr = await pipeline('automatic-speech-recognition', modelName, {
       dtype: 'q8',
