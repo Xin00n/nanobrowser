@@ -5,6 +5,7 @@ import {
   OFFLINE_VOICE_MODEL,
   OFFLINE_VOICE_PROVIDER_ID,
   Recorder,
+  toWav,
   voiceLanguage,
   voiceSetup,
 } from '../voice';
@@ -130,5 +131,48 @@ describe('Recorder', () => {
     await ((await Recorder.start(onEnd)) as Recorder).stop();
     ((await Recorder.start(onEnd)) as Recorder).cancel();
     expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it('falls back to AudioContext PCM WAV when MediaRecorder throws NotSupportedError', async () => {
+    class UnsupportedRecorder {
+      constructor() {
+        const err = new Error('Not supported');
+        err.name = 'NotSupportedError';
+        throw err;
+      }
+    }
+    const close = vi.fn(async () => {});
+    const disconnect = vi.fn();
+    let onProcess: ((e: { inputBuffer: { getChannelData: (c: number) => Float32Array } }) => void) | null = null;
+    class FakeAudioContext {
+      sampleRate = 48000;
+      state = 'running';
+      destination = {};
+      createMediaStreamSource = () => ({ connect: vi.fn(), disconnect });
+      createScriptProcessor = () => {
+        const node = {
+          connect: vi.fn(),
+          disconnect,
+          set onaudioprocess(fn: typeof onProcess) {
+            onProcess = fn;
+          },
+        };
+        return node;
+      };
+      close = close;
+    }
+    vi.stubGlobal('MediaRecorder', UnsupportedRecorder);
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) } });
+
+    const recorder = await Recorder.start(vi.fn());
+    expect(recorder).toBeInstanceOf(Recorder);
+    onProcess?.({ inputBuffer: { getChannelData: () => new Float32Array(480) } });
+    const clip = await (recorder as Recorder).stop();
+    expect(clip.type).toBe('audio/wav');
+    const wav = await toWav(clip);
+    expect(String.fromCharCode(...wav.slice(0, 4))).toBe('RIFF');
+    expect(track.stop).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
   });
 });
