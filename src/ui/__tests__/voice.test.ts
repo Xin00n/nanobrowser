@@ -143,22 +143,19 @@ describe('Recorder', () => {
     }
     const close = vi.fn(async () => {});
     const disconnect = vi.fn();
-    let onProcess: ((e: { inputBuffer: { getChannelData: (c: number) => Float32Array } }) => void) | null = null;
+    const handlers: Array<(e: { inputBuffer: { getChannelData: (c: number) => Float32Array } }) => void> = [];
     class FakeAudioContext {
       sampleRate = 48000;
       state = 'running';
       destination = {};
       createMediaStreamSource = () => ({ connect: vi.fn(), disconnect });
-      createScriptProcessor = () => {
-        const node = {
-          connect: vi.fn(),
-          disconnect,
-          set onaudioprocess(fn: typeof onProcess) {
-            onProcess = fn;
-          },
-        };
-        return node;
-      };
+      createScriptProcessor = () => ({
+        connect: vi.fn(),
+        disconnect,
+        set onaudioprocess(fn: (e: { inputBuffer: { getChannelData: (c: number) => Float32Array } }) => void) {
+          handlers.push(fn);
+        },
+      });
       close = close;
     }
     vi.stubGlobal('MediaRecorder', UnsupportedRecorder);
@@ -167,7 +164,7 @@ describe('Recorder', () => {
 
     const recorder = await Recorder.start(vi.fn());
     expect(recorder).toBeInstanceOf(Recorder);
-    onProcess?.({ inputBuffer: { getChannelData: () => new Float32Array(480) } });
+    handlers.forEach(fn => fn({ inputBuffer: { getChannelData: () => new Float32Array(480) } }));
     const clip = await (recorder as Recorder).stop();
     expect(clip.type).toBe('audio/wav');
     const wav = await toWav(clip);
