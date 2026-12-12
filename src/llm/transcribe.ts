@@ -52,6 +52,7 @@ const SCRIPT_PROMPTS: Record<string, string> = {
 const GEMINI_CODES: Record<string, string> = {
   'en-US': 'en-US',
   'en-GB': 'en-GB',
+  'id-ID': 'id-ID',
   'zh-CN': 'cmn-Hans-CN',
   'ja-JP': 'ja-JP',
   'ko-KR': 'ko-KR',

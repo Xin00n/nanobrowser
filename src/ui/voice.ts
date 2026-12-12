@@ -5,9 +5,15 @@ import { transcribeAudio, voiceModelsFor } from '@src/llm/transcribe';
 import type { TranscribeOptions, TranscriptionSpec } from '@src/llm/transcribe';
 import { findProvider } from '@src/store/settings';
 import type { ProviderConfig, Settings } from '@src/store/settings';
-import { OFFLINE_VOICE_MODEL, OFFLINE_VOICE_PROVIDER_ID, transcribeOffline } from './voice-offline';
+import {
+  isOfflineVoiceModel,
+  OFFLINE_VOICE_MODEL,
+  OFFLINE_VOICE_MODELS,
+  OFFLINE_VOICE_PROVIDER_ID,
+  transcribeOffline,
+} from './voice-offline';
 
-export { OFFLINE_VOICE_MODEL, OFFLINE_VOICE_PROVIDER_ID } from './voice-offline';
+export { OFFLINE_VOICE_MODEL, OFFLINE_VOICE_MODELS, OFFLINE_VOICE_PROVIDER_ID } from './voice-offline';
 
 /** A recording stops by itself after two minutes, and is then transcribed. */
 export const MAX_RECORDING_MS = 120_000;
@@ -24,7 +30,7 @@ export function voiceSetup(
 ): VoiceSetup | null {
   const ref = settings.voiceModel;
   if (!ref) return null;
-  if (ref.providerId === OFFLINE_VOICE_PROVIDER_ID && ref.model === OFFLINE_VOICE_MODEL) {
+  if (ref.providerId === OFFLINE_VOICE_PROVIDER_ID && isOfflineVoiceModel(ref.model)) {
     return { kind: 'local', modelName: ref.model };
   }
   const provider = findProvider(providers, ref.providerId);
@@ -39,7 +45,7 @@ export function runVoiceTranscription(
   audio: Uint8Array,
   options: Omit<TranscribeOptions, 'fetch'> = {},
 ): Promise<string> {
-  if (setup.kind === 'local') return transcribeOffline(audio, options);
+  if (setup.kind === 'local') return transcribeOffline(audio, { ...options, modelName: setup.modelName });
   return transcribeAudio(setup, audio, options);
 }
 

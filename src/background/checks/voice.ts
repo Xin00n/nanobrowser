@@ -62,7 +62,7 @@ defineCheck({
     await sleep(1200);
     let page = (await options('read')).body ?? '';
     report.voiceCard = /Voice input/.test(page) && /Voice model/.test(page) && /Detect automatically/.test(page);
-    report.offlineOffered = page.includes('Offline · Whisper Tiny (WASM)');
+    report.offlineOffered = page.includes('Offline · Whisper Tiny (WASM / WebGPU)');
     report.offlineChosen = (
       await options('select', { label: 'Voice model', value: 'local\u0000onnx-community/whisper-tiny' })
     ).ok;

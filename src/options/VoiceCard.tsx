@@ -8,9 +8,22 @@ import { Select } from '@src/ui/components';
 import { SettingsCard, SettingsRow } from './SettingsCard';
 import { useStorage } from '@src/ui/hooks';
 import { t } from '@src/ui/i18n';
-import { OFFLINE_VOICE_MODEL, OFFLINE_VOICE_PROVIDER_ID } from '@src/ui/voice';
+import { OFFLINE_VOICE_MODELS, OFFLINE_VOICE_PROVIDER_ID } from '@src/ui/voice';
 
-const LANGUAGES = ['en-US', 'en-GB', 'zh-CN', 'zh-TW', 'ja-JP', 'ko-KR', 'fr-FR', 'de-DE', 'es-ES', 'it-IT', 'pt-BR'];
+const LANGUAGES = [
+  'en-US',
+  'en-GB',
+  'id-ID',
+  'zh-CN',
+  'zh-TW',
+  'ja-JP',
+  'ko-KR',
+  'fr-FR',
+  'de-DE',
+  'es-ES',
+  'it-IT',
+  'pt-BR',
+];
 
 const EMPTY_PROVIDERS: ProviderConfig[] = [];
 const EMPTY_KEYS: Record<string, string> = {};
@@ -22,8 +35,12 @@ export function VoiceCard() {
 
   const choices = [
     {
-      value: `${OFFLINE_VOICE_PROVIDER_ID}\u0000${OFFLINE_VOICE_MODEL}`,
+      value: `${OFFLINE_VOICE_PROVIDER_ID}\u0000${OFFLINE_VOICE_MODELS[0]}`,
       label: t('voice.offlineModel'),
+    },
+    {
+      value: `${OFFLINE_VOICE_PROVIDER_ID}\u0000${OFFLINE_VOICE_MODELS[1]}`,
+      label: t('voice.offlineBaseModel'),
     },
     ...providers
       .filter(p => keys[p.id]?.trim())

@@ -56,12 +56,22 @@ describe('voice input', () => {
     expect([0, 1, 2, 3].map(i => view.getInt16(44 + i * 2, true))).toEqual([0, 32767, -32768, 32767]);
   });
 
-  it('uses the offline Whisper model without needing an API key', () => {
+  it('uses the offline Whisper models without needing an API key', () => {
     expect(
       voiceSetup({ voiceModel: { providerId: OFFLINE_VOICE_PROVIDER_ID, model: OFFLINE_VOICE_MODEL } }, [], {}),
     ).toEqual({
       kind: 'local',
       modelName: OFFLINE_VOICE_MODEL,
+    });
+    expect(
+      voiceSetup(
+        { voiceModel: { providerId: OFFLINE_VOICE_PROVIDER_ID, model: 'onnx-community/whisper-base' } },
+        [],
+        {},
+      ),
+    ).toEqual({
+      kind: 'local',
+      modelName: 'onnx-community/whisper-base',
     });
   });
 
@@ -76,6 +86,7 @@ describe('voice input', () => {
 
     expect(whisperLanguage(undefined)).toBeUndefined();
     expect(whisperLanguage('en-US')).toBe('en');
+    expect(whisperLanguage('id-ID')).toBe('id');
     expect(whisperLanguage('zh-TW')).toBe('zh');
   });
 
